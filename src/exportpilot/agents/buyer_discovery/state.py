@@ -18,6 +18,7 @@ class BuyerDiscoveryState(TypedDict, total=False):
 
     # Query generation
     search_queries: list[str]
+    max_results_per_query: int
 
     # Parallel search results (multiple writers)
     raw_search_results: Annotated[

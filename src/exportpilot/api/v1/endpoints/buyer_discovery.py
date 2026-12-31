@@ -2,10 +2,15 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from exportpilot.agents.buyer_discovery.nodes import generate_search_queries
+from exportpilot.agents.buyer_discovery.nodes import (
+    generate_search_queries,
+    search_businesses,
+)
 from exportpilot.agents.buyer_discovery.schemas import (
     GenerateSearchQueriesRequest,
     GenerateSearchQueriesResponse,
+    SearchBusinessRequest,
+    SearchBusinessResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,4 +62,36 @@ def generate_buyer_search_queries(
     return GenerateSearchQueriesResponse(
         status=result["status"],
         search_queries=result.get("search_queries", []),
+    )
+
+
+@router.post(
+    "/search",
+    response_model=SearchBusinessResponse,
+)
+def search_buyer_businesses(payload: SearchBusinessRequest) -> SearchBusinessResponse:
+    state = {
+        "search_queries": payload.search_queries,
+        "max_results_per_query": payload.max_results_per_query,
+    }
+
+    try:
+        result = search_businesses(state)
+    except Exception as exc:
+        logger.exception("Unexpected error in buyer search endpoint")
+        raise HTTPException(
+            status_code=500,
+            detail="Unexpected internal error while searching for businesses.",
+        ) from exc
+
+    if result.get("status") == "search_failed":
+        raise HTTPException(
+            status_code=503,
+            detail="Web search is currently unavailable.",
+        )
+
+    return SearchBusinessResponse(
+        status=result["status"],
+        total_results=result["total_results"],
+        raw_search_results=result["raw_search_results"],
     )

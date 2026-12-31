@@ -54,6 +54,25 @@ class GenerateSearchQueriesResponse(BaseModel):
     search_queries: list[str]
 
 
+class SearchBusinessRequest(BaseModel):
+    search_queries: list[ShortText] = Field(min_length=1, max_length=50)
+    max_results_per_query: int = Field(default=10, ge=1, le=100)
+
+
+class SearchResult(BaseModel):
+    title: str = Field(min_length=1, max_length=1000)
+    url: str = Field(min_length=1, max_length=2048)
+    content: str = Field(default="", max_length=10000)
+    score: float | None = None
+    search_query: str = Field(min_length=1, max_length=500)
+
+
+class SearchBusinessResponse(BaseModel):
+    status: str
+    total_results: int
+    raw_search_results: list[SearchResult]
+
+
 class SearchQueryOutput(BaseModel):
     queries: list[str] = Field(
         min_length=8,

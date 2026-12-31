@@ -1,6 +1,7 @@
 import logging
 import re
 from difflib import SequenceMatcher
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import ValidationError
@@ -8,6 +9,7 @@ from pydantic import ValidationError
 from exportpilot.agents.buyer_discovery.prompts import QUERY_GENERATION_PROMPT
 from exportpilot.agents.buyer_discovery.schemas import SearchQueryOutput
 from exportpilot.agents.buyer_discovery.state import BuyerDiscoveryState
+from exportpilot.connectors.search.tavily import TavilySearchError, tavily_search
 from exportpilot.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -46,6 +48,96 @@ def _deduplicate_queries(queries: list[str]) -> list[str]:
         normalized.append(candidate)
 
     return unique
+
+
+def _normalized_url(url: str) -> str:
+    try:
+        parsed = urlsplit(url.strip())
+        scheme = parsed.scheme.lower()
+        host = parsed.netloc.lower()
+        path = re.sub(r"/+", "/", parsed.path).rstrip("/") or "/"
+        query = urlencode(sorted(parse_qsl(parsed.query, keep_blank_values=True)))
+        return urlunsplit((scheme, host, path, query, ""))
+    except (TypeError, ValueError):
+        return url.strip().lower()
+
+
+def search_businesses(state: BuyerDiscoveryState) -> dict:
+    """Search for businesses sequentially using Tavily."""
+
+    search_queries = state.get("search_queries") or []
+    search_queries = list(dict.fromkeys(
+        query.strip()
+        for query in search_queries
+        if isinstance(query, str) and query.strip()
+    ))
+
+    if not search_queries:
+        return {
+            "raw_search_results": [],
+            "total_results": 0,
+            "status": "search_failed",
+            "errors": ["No search queries provided"],
+        }
+
+    max_results = state.get("max_results_per_query", 10)
+    raw_results: list[dict] = []
+    seen_urls: set[str] = set()
+    errors: list[str] = []
+
+    for query in search_queries:
+        try:
+            response = tavily_search(query, max_results=max_results)
+            provider_results = response.get("results", []) if isinstance(response, dict) else []
+
+            for item in provider_results:
+                if not isinstance(item, dict):
+                    continue
+                url = str(item.get("url") or "").strip()
+                if not url:
+                    continue
+                normalized_url = _normalized_url(url)
+                if normalized_url in seen_urls:
+                    continue
+                seen_urls.add(normalized_url)
+
+                score = item.get("score")
+                if not isinstance(score, (int, float)):
+                    score = None
+
+                raw_results.append({
+                    "title": str(item.get("title") or "Untitled").strip(),
+                    "url": url,
+                    "content": str(item.get("content") or "").strip(),
+                    "score": score,
+                    "search_query": query,
+                })
+        except TavilySearchError as exc:
+            logger.warning("Tavily search failed for query %r: %s", query, exc)
+            errors.append(f"Tavily search failed for query '{query}'")
+        except Exception:
+            logger.exception("Unexpected Tavily search error for query %r", query)
+            errors.append(f"Tavily search failed for query '{query}'")
+
+    if not raw_results and errors:
+        return {
+            "raw_search_results": [],
+            "total_results": 0,
+            "status": "search_failed",
+            "errors": errors,
+        }
+
+    if errors:
+        status = "partial_search_completed"
+    else:
+        status = "search_completed"
+
+    return {
+        "raw_search_results": raw_results,
+        "total_results": len(raw_results),
+        "status": status,
+        "errors": errors,
+    }
 
 
 def generate_search_queries(state: BuyerDiscoveryState) -> dict:

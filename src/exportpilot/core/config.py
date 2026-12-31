@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     openai_api_key: str = ""
     google_api_key: str = ""
-    gemini_model: str = "Gemini 3.1 Flash Lite"
+    gemini_model: str = "gemini-3.1-flash-lite"
     tavily_api_key: str = ""
     firecrawl_api_key: str = ""
 
@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     def use_default_gemini_model(cls, value: object) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
-        return "Gemini 3.1 Flash Lite"
+        return "gemini-3.1-flash-lite"
 
 
 settings = Settings()

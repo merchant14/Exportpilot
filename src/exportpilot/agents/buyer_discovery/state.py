@@ -1,13 +1,18 @@
 
 import operator
-from typing import TypedDict, Any, Annotated
+from typing import Annotated, Any, TypedDict
 
 
 class BuyerDiscoveryState(TypedDict, total=False):
 
     # Search configuration (single writer)
+    business_name: str
+    business_description: str
     product: str
+    products_services: str
     target_countries: list[str]
+    target_cities: list[str]
+    target_industries: list[str]
     buyer_types: list[str]
     keywords: list[str]
 

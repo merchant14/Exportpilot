@@ -1,0 +1,105 @@
+from langchain_google_genai import ChatGoogleGenerativeAI
+from pydantic import ValidationError
+
+from exportpilot.agents.buyer_discovery.prompts import QUERY_GENERATION_PROMPT
+from exportpilot.agents.buyer_discovery.schemas import SearchQueryOutput
+from exportpilot.agents.buyer_discovery.state import BuyerDiscoveryState
+from exportpilot.core.config import settings
+
+
+def _format_list(value: object, fallback: str = "Not specified") -> str:
+    if isinstance(value, (list, tuple, set)):
+        items = [str(item).strip() for item in value if str(item).strip()]
+        return ", ".join(items) if items else fallback
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return fallback
+
+
+def generate_search_queries(state: BuyerDiscoveryState) -> dict:
+    """Generate B2B search queries for buyer discovery."""
+
+    product = (
+        state.get("product")
+        or state.get("products_services")
+        or ""
+    )
+    target_countries = state.get("target_countries") or []
+
+    if not str(product).strip():
+        return {
+            "search_queries": [],
+            "errors": ["Missing required business input: product or products/services"],
+            "status": "query_generation_failed",
+        }
+
+    if not target_countries:
+        return {
+            "search_queries": [],
+            "errors": ["Missing required business input: target_countries"],
+            "status": "query_generation_failed",
+        }
+
+    if not settings.google_api_key:
+        return {
+            "search_queries": [],
+            "errors": ["Gemini API key is not configured"],
+            "status": "query_generation_failed",
+        }
+
+    prompt = QUERY_GENERATION_PROMPT.format(
+        business_name=_format_list(state.get("business_name")),
+        products_services=_format_list(product),
+        business_description=_format_list(state.get("business_description")),
+        target_industries=_format_list(state.get("target_industries")),
+        customer_types=_format_list(state.get("buyer_types")),
+        target_country=_format_list(target_countries),
+        target_cities=_format_list(state.get("target_cities")),
+        keywords=_format_list(state.get("keywords")),
+    )
+
+    try:
+        llm = ChatGoogleGenerativeAI(
+            model=settings.gemini_model,
+            temperature=0.2,
+            api_key=settings.google_api_key,
+        )
+        structured_llm = llm.with_structured_output(SearchQueryOutput)
+        response = structured_llm.invoke(prompt)
+
+        if isinstance(response, SearchQueryOutput):
+            output = response
+        elif isinstance(response, dict):
+            output = SearchQueryOutput.model_validate(response)
+        else:
+            output = SearchQueryOutput.model_validate(
+                {"queries": getattr(response, "queries", None)}
+            )
+
+        queries = list(dict.fromkeys(
+            query.strip()
+            for query in output.queries
+            if isinstance(query, str) and query.strip()
+        ))
+
+        if not 8 <= len(queries) <= 12:
+            raise ValueError(
+                f"Gemini returned {len(queries)} valid queries; expected 8 to 12"
+            )
+
+        return {
+            "search_queries": queries,
+            "status": "search_queries_generated",
+        }
+    except (ValidationError, ValueError, AttributeError, TypeError) as exc:
+        return {
+            "search_queries": [],
+            "errors": [f"Invalid Gemini search query response: {exc}"],
+            "status": "query_generation_failed",
+        }
+    except Exception as exc:  # noqa: BLE001 - API boundary must return state on provider failures
+        return {
+            "search_queries": [],
+            "errors": [f"Gemini search query generation failed: {exc}"],
+            "status": "query_generation_failed",
+        }

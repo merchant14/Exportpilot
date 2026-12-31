@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     debug: bool = True
 
     openai_api_key: str = ""
+    google_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash-lite"
     tavily_api_key: str = ""
     firecrawl_api_key: str = ""
 

@@ -1,3 +1,6 @@
+import re
+from difflib import SequenceMatcher
+
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import ValidationError
 
@@ -14,6 +17,32 @@ def _format_list(value: object, fallback: str = "Not specified") -> str:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return fallback
+
+
+def _normalized_query(query: str) -> str:
+    query = re.sub(r"[^\w\s]", " ", query.lower())
+    return " ".join(query.split())
+
+
+def _deduplicate_queries(queries: list[str]) -> list[str]:
+    unique: list[str] = []
+    normalized: list[str] = []
+
+    for query in queries:
+        cleaned = query.strip()
+        candidate = _normalized_query(cleaned)
+        if not candidate:
+            continue
+        if any(
+            candidate == existing
+            or SequenceMatcher(None, candidate, existing).ratio() >= 0.88
+            for existing in normalized
+        ):
+            continue
+        unique.append(cleaned)
+        normalized.append(candidate)
+
+    return unique
 
 
 def generate_search_queries(state: BuyerDiscoveryState) -> dict:
@@ -76,11 +105,11 @@ def generate_search_queries(state: BuyerDiscoveryState) -> dict:
                 {"queries": getattr(response, "queries", None)}
             )
 
-        queries = list(dict.fromkeys(
+        queries = _deduplicate_queries(
             query.strip()
             for query in output.queries
             if isinstance(query, str) and query.strip()
-        ))
+        )
 
         if not 8 <= len(queries) <= 12:
             raise ValueError(

@@ -34,6 +34,12 @@ INSTRUCTIONS:
 8. Focus on actual businesses, not individual consumers.
 9. Do not assume a company is a qualified customer.
 10. Avoid irrelevant informational queries.
+11. Distribute target cities across the query list instead of
+    repeating the same city.
+12. Distribute target industries and customer types across the
+    query list, combining them in varied but relevant ways.
+13. Do not create duplicate queries or queries that differ only
+    by a few words or minor wording changes.
 
 Return only the structured query output.
 """

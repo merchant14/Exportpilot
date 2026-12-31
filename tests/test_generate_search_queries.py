@@ -25,7 +25,16 @@ def test_generate_search_queries_updates_state(mock_chat, mock_settings):
     mock_settings.google_api_key = "test-key"
     mock_settings.gemini_model = "gemini-test"
 
-    queries = [f"coffee importer in Germany {index}" for index in range(8)]
+    queries = [
+        "Berlin specialty coffee importers",
+        "Hamburg coffee distributors",
+        "Paris food service coffee buyers",
+        "Germany organic coffee wholesalers",
+        "France specialty coffee retailers",
+        "Berlin fair trade coffee dealers",
+        "Hamburg hotel coffee suppliers",
+        "Paris organic coffee cafes",
+    ]
     mock_llm = Mock()
     structured_llm = Mock()
     structured_llm.invoke.return_value = SearchQueryOutput(queries=queries)
@@ -89,3 +98,46 @@ def test_generate_search_queries_handles_missing_input(mock_chat):
     assert result["status"] == "query_generation_failed"
     assert "product" in result["errors"][0].lower()
     mock_chat.assert_not_called()
+
+
+@patch("exportpilot.agents.buyer_discovery.nodes.settings")
+@patch("exportpilot.agents.buyer_discovery.nodes.ChatGoogleGenerativeAI")
+def test_generate_search_queries_handles_missing_api_key(mock_chat, mock_settings):
+    mock_settings.google_api_key = ""
+
+    result = generate_search_queries(buyer_state())
+
+    assert result["search_queries"] == []
+    assert result["status"] == "query_generation_failed"
+    assert "API key" in result["errors"][0]
+    mock_chat.assert_not_called()
+
+
+@patch("exportpilot.agents.buyer_discovery.nodes.settings")
+@patch("exportpilot.agents.buyer_discovery.nodes.ChatGoogleGenerativeAI")
+def test_generate_search_queries_removes_duplicate_queries(mock_chat, mock_settings):
+    mock_settings.google_api_key = "test-key"
+    mock_settings.gemini_model = "gemini-test"
+
+    queries = [
+        "Berlin specialty coffee importers",
+        "Berlin specialty coffee importer",
+        "Hamburg coffee distributors",
+        "Paris food service buyers",
+        "Germany organic coffee wholesalers",
+        "France organic coffee retailers",
+        "Berlin fair trade coffee dealers",
+        "Hamburg specialty coffee buyers",
+        "Berlin organic coffee retailers",
+    ]
+    mock_llm = Mock()
+    structured_llm = Mock()
+    structured_llm.invoke.return_value = SearchQueryOutput(queries=queries)
+    mock_llm.with_structured_output.return_value = structured_llm
+    mock_chat.return_value = mock_llm
+
+    result = generate_search_queries(buyer_state())
+
+    assert len(result["search_queries"]) == 8
+    assert result["search_queries"][0] == "Berlin specialty coffee importers"
+    assert "Berlin specialty coffee importer" not in result["search_queries"]

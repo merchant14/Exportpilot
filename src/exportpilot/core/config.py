@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,7 +9,7 @@ class Settings(BaseSettings):
 
     openai_api_key: str = ""
     google_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash-lite"
+    gemini_model: str = "Gemini 3.1 Flash Lite"
     tavily_api_key: str = ""
     firecrawl_api_key: str = ""
 
@@ -19,6 +20,13 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("gemini_model", mode="before")
+    @classmethod
+    def use_default_gemini_model(cls, value: object) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return "Gemini 3.1 Flash Lite"
 
 
 settings = Settings()

@@ -1,5 +1,11 @@
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+ShortText = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+ProductText = Annotated[str, StringConstraints(min_length=2, max_length=500)]
+DescriptionText = Annotated[str, StringConstraints(max_length=2000)]
 
 
 class BuyerDiscoveryRequest(BaseModel):
@@ -30,6 +36,22 @@ class BuyerDiscoveryRequest(BaseModel):
         ge=1,
         le=100,
     )
+
+
+class GenerateSearchQueriesRequest(BaseModel):
+    business_name: ShortText | None = None
+    products_services: ProductText
+    business_description: DescriptionText | None = None
+    target_countries: list[ShortText] = Field(min_length=1, max_length=50)
+    target_cities: list[ShortText] = Field(default_factory=list, max_length=100)
+    target_industries: list[ShortText] = Field(default_factory=list, max_length=100)
+    buyer_types: list[ShortText] = Field(default_factory=list, max_length=100)
+    keywords: list[ShortText] = Field(default_factory=list, max_length=100)
+
+
+class GenerateSearchQueriesResponse(BaseModel):
+    status: str
+    search_queries: list[str]
 
 
 class SearchQueryOutput(BaseModel):

@@ -115,6 +115,38 @@ def test_generate_search_queries_handles_missing_api_key(mock_chat, mock_setting
 
 @patch("exportpilot.agents.buyer_discovery.nodes.settings")
 @patch("exportpilot.agents.buyer_discovery.nodes.ChatGoogleGenerativeAI")
+def test_generate_search_queries_uses_default_model(mock_chat, mock_settings):
+    mock_settings.google_api_key = "test-key"
+    mock_settings.gemini_model = ""
+
+    queries = [
+        "Berlin specialty coffee importers",
+        "Hamburg coffee distributors",
+        "Paris food service coffee buyers",
+        "Germany organic coffee wholesalers",
+        "France specialty coffee retailers",
+        "Berlin fair trade coffee dealers",
+        "Hamburg hotel coffee suppliers",
+        "Paris organic coffee cafes",
+    ]
+    mock_llm = Mock()
+    structured_llm = Mock()
+    structured_llm.invoke.return_value = SearchQueryOutput(queries=queries)
+    mock_llm.with_structured_output.return_value = structured_llm
+    mock_chat.return_value = mock_llm
+
+    result = generate_search_queries(buyer_state())
+
+    assert result["status"] == "search_queries_generated"
+    mock_chat.assert_called_once_with(
+        model="gemini-2.5-flash-lite",
+        temperature=0.2,
+        api_key="test-key",
+    )
+
+
+@patch("exportpilot.agents.buyer_discovery.nodes.settings")
+@patch("exportpilot.agents.buyer_discovery.nodes.ChatGoogleGenerativeAI")
 def test_generate_search_queries_removes_duplicate_queries(mock_chat, mock_settings):
     mock_settings.google_api_key = "test-key"
     mock_settings.gemini_model = "gemini-test"

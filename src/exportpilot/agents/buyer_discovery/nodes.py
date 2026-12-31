@@ -1,3 +1,4 @@
+import logging
 import re
 from difflib import SequenceMatcher
 
@@ -8,6 +9,8 @@ from exportpilot.agents.buyer_discovery.prompts import QUERY_GENERATION_PROMPT
 from exportpilot.agents.buyer_discovery.schemas import SearchQueryOutput
 from exportpilot.agents.buyer_discovery.state import BuyerDiscoveryState
 from exportpilot.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _format_list(value: object, fallback: str = "Not specified") -> str:
@@ -70,6 +73,7 @@ def generate_search_queries(state: BuyerDiscoveryState) -> dict:
         }
 
     if not settings.google_api_key:
+        logger.error("Buyer search query generation failed: Gemini API key is missing")
         return {
             "search_queries": [],
             "errors": ["Gemini API key is not configured"],
@@ -88,8 +92,9 @@ def generate_search_queries(state: BuyerDiscoveryState) -> dict:
     )
 
     try:
+        model = settings.gemini_model.strip() or "gemini-2.5-flash-lite"
         llm = ChatGoogleGenerativeAI(
-            model=settings.gemini_model,
+            model=model,
             temperature=0.2,
             api_key=settings.google_api_key,
         )
@@ -112,21 +117,31 @@ def generate_search_queries(state: BuyerDiscoveryState) -> dict:
         )
 
         if not 8 <= len(queries) <= 12:
+            logger.warning(
+                "Buyer search query generation returned %d valid queries",
+                len(queries),
+            )
             raise ValueError(
                 f"Gemini returned {len(queries)} valid queries; expected 8 to 12"
             )
 
+        logger.info(
+            "Buyer search query generation succeeded with %d queries",
+            len(queries),
+        )
         return {
             "search_queries": queries,
             "status": "search_queries_generated",
         }
     except (ValidationError, ValueError, AttributeError, TypeError) as exc:
+        logger.warning("Invalid Gemini search query response: %s", exc)
         return {
             "search_queries": [],
             "errors": [f"Invalid Gemini search query response: {exc}"],
             "status": "query_generation_failed",
         }
-    except Exception as exc:  # noqa: BLE001 - API boundary must return state on provider failures
+    except Exception as exc:
+        logger.exception("Gemini search query generation provider error")
         return {
             "search_queries": [],
             "errors": [f"Gemini search query generation failed: {exc}"],

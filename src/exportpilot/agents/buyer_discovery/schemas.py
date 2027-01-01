@@ -1,5 +1,5 @@
 
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -71,6 +71,65 @@ class SearchBusinessResponse(BaseModel):
     status: str
     total_results: int
     raw_search_results: list[SearchResult]
+
+
+WebsiteType = Literal[
+    "company_website",
+    "business_directory",
+    "association_directory",
+    "article_or_news",
+    "irrelevant",
+    "unknown",
+]
+
+
+class WebsiteResearchRequest(BaseModel):
+    urls: list[Annotated[str, StringConstraints(min_length=1, max_length=2048)]] = Field(
+        min_length=1,
+        max_length=50,
+    )
+    max_profiles_per_directory: int = Field(default=10, ge=0, le=50)
+
+
+class WebsiteClassification(BaseModel):
+    website_type: WebsiteType
+    confidence: float = Field(ge=0, le=1)
+
+
+class ResearchedPage(BaseModel):
+    url: str
+    title: str
+    markdown: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    classification: WebsiteClassification
+
+
+class ResearchedCompany(BaseModel):
+    company_name: str = Field(min_length=1, max_length=255)
+    website: str | None = None
+    location: str | None = None
+    products_services: str | None = None
+    description: str | None = None
+    source_url: str
+    source_type: WebsiteType
+    extraction_confidence: float = Field(ge=0, le=1)
+    verification_status: Literal["unverified"] = "unverified"
+
+
+class FailedResearchURL(BaseModel):
+    url: str
+    error: str
+
+
+class WebsiteResearchResponse(BaseModel):
+    status: Literal[
+        "research_completed",
+        "partial_research_completed",
+        "research_failed",
+    ]
+    pages: list[ResearchedPage]
+    companies: list[ResearchedCompany]
+    failed_urls: list[FailedResearchURL]
 
 
 class SearchQueryOutput(BaseModel):

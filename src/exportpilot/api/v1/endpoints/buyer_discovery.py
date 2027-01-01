@@ -11,7 +11,10 @@ from exportpilot.agents.buyer_discovery.schemas import (
     GenerateSearchQueriesResponse,
     SearchBusinessRequest,
     SearchBusinessResponse,
+    WebsiteResearchRequest,
+    WebsiteResearchResponse,
 )
+from exportpilot.services.website_research import research_websites
 
 logger = logging.getLogger(__name__)
 
@@ -95,3 +98,25 @@ def search_buyer_businesses(payload: SearchBusinessRequest) -> SearchBusinessRes
         total_results=result["total_results"],
         raw_search_results=result["raw_search_results"],
     )
+
+
+@router.post(
+    "/research",
+    response_model=WebsiteResearchResponse,
+)
+def research_buyer_websites(
+    payload: WebsiteResearchRequest,
+) -> WebsiteResearchResponse:
+    try:
+        result = research_websites(
+            payload.urls,
+            max_profiles_per_directory=payload.max_profiles_per_directory,
+        )
+    except Exception as exc:
+        logger.exception("Unexpected error in buyer website research endpoint")
+        raise HTTPException(
+            status_code=500,
+            detail="Unexpected internal error while researching websites.",
+        ) from exc
+
+    return WebsiteResearchResponse.model_validate(result)
